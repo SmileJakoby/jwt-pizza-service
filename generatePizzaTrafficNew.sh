@@ -245,9 +245,17 @@ if [[ "$TRAFFIC_ONCE" == 1 ]]; then
   exit 0
 fi
 
-echo "Read-only traffic repeats every $TRAFFIC_INTERVAL seconds. Press Ctrl+C to stop."
+request DELETE "$HOST/api/auth" -H "Authorization: Bearer $DINER_TOKEN"
+expect_status "DELETE /api/auth (logout setup traffic user)" 200
+DINER_TOKEN=''
+
+echo "Traffic repeats every $TRAFFIC_INTERVAL seconds. Press Ctrl+C to stop."
 while true; do
   sleep "$TRAFFIC_INTERVAL"
+
+  request PUT "$HOST/api/auth" -H 'Content-Type: application/json' --data "$traffic_login_body"
+  expect_status "PUT /api/auth (traffic user login)" 200
+  DINER_TOKEN=$(jq -er '.token | strings | select(length > 0)' <<<"$HTTP_BODY")
 
   request GET "$HOST/api/order/menu"
   expect_status "GET /api/order/menu" 200
@@ -267,4 +275,8 @@ while true; do
   request GET "$HOST/api/user?page=1&limit=10&name=Pizza%20Traffic%20User" \
     -H "Authorization: Bearer $ADMIN_TOKEN"
   expect_status "GET /api/user" 200
+
+  request DELETE "$HOST/api/auth" -H "Authorization: Bearer $DINER_TOKEN"
+  expect_status "DELETE /api/auth (traffic user logout)" 200
+  DINER_TOKEN=''
 done

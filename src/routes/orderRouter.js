@@ -8,7 +8,20 @@ const logger = require('../logger.js');
 
 const orderRouter = express.Router();
 
-
+orderRouter.trackPizzaCreation = (req, res, next) => {
+  const creationStart = process.hrtime.bigint();
+  res.once('finish', () => {
+    const success = res.statusCode < 400;
+    const items = success ? res.locals.pizzaCreationOrder.items : [];
+    metrics.recordPizzaCreation({
+      success,
+      latencyMs: Number(process.hrtime.bigint() - creationStart) / 1e6,
+      pizzaCount: items.length,
+      revenue: items.reduce((total, item) => total + Number(item.price), 0),
+    });
+  });
+  next();
+};
 
 orderRouter.docs = [
   {
@@ -104,16 +117,6 @@ orderRouter.post(
   asyncHandler(async (req, res) => {
     const orderReq = req.body;
     const order = await DB.addDinerOrder(req.user, orderReq);
-    const creationStart = process.hrtime.bigint();
-    res.once('finish', () => {
-      const success = res.statusCode < 400;
-      metrics.recordPizzaCreation({
-        success,
-        latencyMs: Number(process.hrtime.bigint() - creationStart) / 1e6,
-        pizzaCount: success ? order.items.length : 0,
-        revenue: success ? order.items.reduce((total, item) => total + Number(item.price), 0) : 0,
-      });
-    });
     const factoryRequest = { diner: { id: req.user.id, name: req.user.name, email: req.user.email }, order };
     let r;
     let j;
@@ -132,6 +135,7 @@ orderRouter.post(
       throw error;
     }
     if (r.ok) {
+      res.locals.pizzaCreationOrder = order;
       res.send({ order, followLinkToEndChaos: j.reportUrl, jwt: j.jwt });
     } else {
       res.status(500).send({ message: 'Failed to fulfill order at factory', followLinkToEndChaos: j.reportUrl });

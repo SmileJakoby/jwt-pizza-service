@@ -34,6 +34,10 @@ module.exports =  {
 
 On startup, the service creates the database and tables if needed, ensures the default admin exists, and adds the five sample menu items if their titles are not already present. This does not run `generatePizzaData.sh`; that script separately adds sample users and franchise/store data.
 
+`generatePizzaTrafficNew.sh <host>` generates an order each traffic cycle (30 seconds by default; set `TRAFFIC_INTERVAL` to change it). It reuses a single traffic user, registering it only if needed. Orders are stored and sent to the pizza factory, so they can incur real costs. The script uses the first listed franchise store, or franchise and store ID 1 if none is listed. Set `TRAFFIC_ONCE=1` to run only the initial checks, including at most one order if the traffic user has none.
+
+The `pizza.creation.failures` metric counts failed `POST /api/order` requests, including failures before reaching the factory. `pizza.creation.duration` measures the full request, labeled by success or failure.
+
 ## Endpoints
 
 You can get the documentation for all endpoints by making the following request.

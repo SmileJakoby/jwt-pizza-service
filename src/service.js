@@ -10,6 +10,7 @@ const logger = require('./logger.js');
 
 const app = express();
 app.use(requestTracker);
+app.post('/api/order', orderRouter.trackPizzaCreation);
 app.use(logger.httpLogger);
 app.use(express.json());
 app.use(setAuthUser);

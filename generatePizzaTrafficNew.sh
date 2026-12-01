@@ -74,6 +74,29 @@ expect_status() {
   return 1
 }
 
+read_menu_item() {
+  jq -ce '.[0] | {menuId: .id, description: .title, price: .price}' <<<"$HTTP_BODY"
+}
+
+read_order_location() {
+  jq -r \
+    '[.franchises[]? as $franchise | $franchise.stores[]? | select(.id != null) | [$franchise.id, .id] | @tsv] | first // empty' \
+    <<<"$HTTP_BODY"
+}
+
+build_order_body() {
+  local order_franchise_id=1
+  local order_store_id=1
+
+  if [[ -n "$order_location" ]]; then
+    IFS=$'\t' read -r order_franchise_id order_store_id <<<"$order_location"
+  fi
+
+  order_body=$(jq -n --argjson franchiseId "$order_franchise_id" \
+    --argjson storeId "$order_store_id" --argjson item "$menu_item" \
+    '{franchiseId: $franchiseId, storeId: $storeId, items: [$item]}')
+}
+
 cleanup() {
   local exit_code=$?
   trap - EXIT INT TERM
@@ -150,7 +173,7 @@ expect_status "PUT /api/auth (invalid login)" 404
 
 request GET "$HOST/api/order/menu"
 expect_status "GET /api/order/menu" 200
-menu_item=$(jq -ce '.[0] | {menuId: .id, description: .title, price: .price}' <<<"$HTTP_BODY")
+menu_item=$(read_menu_item)
 
 request GET "$HOST/api/user/me" -H "Authorization: Bearer $DINER_TOKEN"
 expect_status "GET /api/user/me" 200
@@ -179,9 +202,7 @@ expect_status "DELETE /api/user/:userId (invalid ID, no deletion)" 400
 
 request GET "$HOST/api/franchise?page=0&limit=10"
 expect_status "GET /api/franchise" 200
-order_location=$(jq -r \
-  '[.franchises[]? as $franchise | $franchise.stores[]? | select(.id != null) | [$franchise.id, .id] | @tsv] | first // empty' \
-  <<<"$HTTP_BODY")
+order_location=$(read_order_location)
 
 request GET "$HOST/api/franchise/$DINER_USER_ID" -H "Authorization: Bearer $DINER_TOKEN"
 expect_status "GET /api/franchise/:userId" 200
@@ -191,15 +212,7 @@ expect_status "GET /api/order" 200
 existing_order_count=$(jq -er '.orders | length' <<<"$HTTP_BODY")
 
 if [[ "$existing_order_count" -eq 0 ]]; then
-  order_franchise_id=1
-  order_store_id=1
-  if [[ -n "$order_location" ]]; then
-    IFS=$'\t' read -r order_franchise_id order_store_id <<<"$order_location"
-  fi
-
-  order_body=$(jq -n --argjson franchiseId "$order_franchise_id" \
-    --argjson storeId "$order_store_id" --argjson item "$menu_item" \
-    '{franchiseId: $franchiseId, storeId: $storeId, items: [$item]}')
+  build_order_body
   request POST "$HOST/api/order" -H 'Content-Type: application/json' \
     -H "Authorization: Bearer $DINER_TOKEN" --data "$order_body"
   expect_status "POST /api/order (one-time traffic order)" 200 500
@@ -259,12 +272,23 @@ while true; do
 
   request GET "$HOST/api/order/menu"
   expect_status "GET /api/order/menu" 200
+  menu_item=$(read_menu_item)
 
   request GET "$HOST/api/order" -H "Authorization: Bearer $DINER_TOKEN"
   expect_status "GET /api/order" 200
 
   request GET "$HOST/api/franchise?page=0&limit=10"
   expect_status "GET /api/franchise" 200
+  order_location=$(read_order_location)
+
+  build_order_body
+  request POST "$HOST/api/order" -H 'Content-Type: application/json' \
+    -H "Authorization: Bearer $DINER_TOKEN" --data "$order_body"
+  if [[ "$HTTP_STATUS" == 500 ]]; then
+    echo "POST /api/order failed [500]; the order may already be stored. Continuing traffic." >&2
+  else
+    expect_status "POST /api/order (recurring traffic order)" 200
+  fi
 
   request GET "$HOST/api/franchise/$DINER_USER_ID" -H "Authorization: Bearer $DINER_TOKEN"
   expect_status "GET /api/franchise/:userId" 200

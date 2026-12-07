@@ -36,6 +36,8 @@ On startup, the service creates the database and tables if needed, ensures the d
 
 `generatePizzaTrafficNew.sh <host>` generates an order each traffic cycle (30 seconds by default; set `TRAFFIC_INTERVAL` to change it). It reuses a single traffic user, registering it only if needed. Orders are stored and sent to the pizza factory, so they can incur real costs. The script uses the first listed franchise store, or franchise and store ID 1 if none is listed. Set `TRAFFIC_ONCE=1` to run only the initial checks, including at most one order if the traffic user has none.
 
+Order item prices are taken from the menu on the server; any prices supplied in an order request are ignored.
+
 The `pizza.creation.failures` metric counts failed `POST /api/order` requests, including failures before reaching the factory. `pizza.creation.duration` measures the full request, labeled by success or failure.
 
 ## Endpoints

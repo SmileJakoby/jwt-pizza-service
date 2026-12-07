@@ -227,15 +227,32 @@ class DB {
   }
 
   async addDinerOrder(user, order) {
+    if (!order || !Array.isArray(order.items)) {
+      throw new StatusCodeError('invalid order items', 400);
+    }
+
     const connection = await this.getConnection();
     try {
+      const items = [];
+      for (const item of order.items) {
+        if (!item || typeof item !== 'object' || Array.isArray(item) ||
+            !['string', 'number'].includes(typeof item.menuId) ||
+            !Number.isSafeInteger(Number(item.menuId)) || Number(item.menuId) < 1) {
+          throw new StatusCodeError('invalid order item', 400);
+        }
+        const menuItems = await this.query(connection, 'SELECT id, price FROM menu WHERE id=?', [item.menuId]);
+        if (menuItems.length === 0) {
+          throw new StatusCodeError('unknown menu item', 400);
+        }
+        items.push({ ...item, menuId: menuItems[0].id, price: menuItems[0].price });
+      }
+
       const orderResult = await this.query(connection, `INSERT INTO dinerOrder (dinerId, franchiseId, storeId, date) VALUES (?, ?, ?, now())`, [user.id, order.franchiseId, order.storeId]);
       const orderId = orderResult.insertId;
-      for (const item of order.items) {
-        const menuId = await this.getID(connection, 'id', item.menuId, 'menu');
-        await this.query(connection, `INSERT INTO orderItem (orderId, menuId, description, price) VALUES (?, ?, ?, ?)`, [orderId, menuId, item.description, item.price]);
+      for (const item of items) {
+        await this.query(connection, `INSERT INTO orderItem (orderId, menuId, description, price) VALUES (?, ?, ?, ?)`, [orderId, item.menuId, item.description, item.price]);
       }
-      return { ...order, id: orderId };
+      return { ...order, items, id: orderId };
     } finally {
       connection.end();
     }

@@ -19,6 +19,7 @@ const app = require('../service.js');
 const config = require('../config.js');
 const { DB } = require('../database/database.js');
 const metrics = require('../metrics.js');
+const logger = require('../logger.js');
 
 const user = { id: 1, name: 'Test diner', email: 'diner@example.com', roles: [{ role: 'admin' }] };
 const token = jwt.sign(user, config.jwtSecret);
@@ -49,6 +50,9 @@ test('records failures before the order handler without counting pizzas or reven
   const databaseFailure = await request(app).post('/api/order').set('Authorization', `Bearer ${token}`).send(order);
 
   expect([invalidJson.status, unauthorized.status, databaseFailure.status]).toEqual([400, 401, 500]);
+  expect(invalidJson.body).not.toHaveProperty('stack');
+  expect(databaseFailure.body).not.toHaveProperty('stack');
+  expect(logger.logException).toHaveBeenCalledWith(expect.objectContaining({ message: 'database unavailable' }), expect.anything());
   expect(recordCreation).toHaveBeenCalledTimes(3);
   for (const [result] of recordCreation.mock.calls) {
     expect(result).toEqual({ success: false, latencyMs: expect.any(Number), pizzaCount: 0, revenue: 0 });

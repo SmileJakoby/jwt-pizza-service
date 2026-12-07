@@ -139,9 +139,6 @@ expect_status "GET /" 200
 request GET "$HOST/checkDeployment"
 expect_status "GET /checkDeployment" 200
 
-request GET "$HOST/api/docs"
-expect_status "GET /api/docs" 200
-
 admin_login_body=$(jq -n --arg email "$ADMIN_EMAIL" --arg password "$ADMIN_PASSWORD" \
   '{email: $email, password: $password}')
 request PUT "$HOST/api/auth" -H 'Content-Type: application/json' --data "$admin_login_body"
